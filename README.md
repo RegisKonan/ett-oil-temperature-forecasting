@@ -4,19 +4,37 @@
 
 This project compares classical statistical models, machine learning, an LSTM and a pretrained foundation model (Chronos-2) on the ETTh1 dataset at horizons of 1 h, 24 h and 168 h (one week). It was carried out for the course *Introduction to Time Series Data Analysis* (Master KISA, UPV/EHU).
 
+![Test RMSE by horizon](figures/rmse_by_horizon.png)
+
 ## Data
 
-ETTh1 (Electricity Transformer Temperature, hourly; July 2016 – June 2018) from [zhouhaoyi/ETDataset](https://github.com/zhouhaoyi/ETDataset), introduced by Zhou et al., *Informer* (AAAI 2021). The file is not stored in this repository: `ETT_forecasting.Rmd` downloads it into `Data/ETTh1.csv` on first run. Run the R Markdown first, then the notebooks.
+ETTh1 (Electricity Transformer Temperature, hourly; July 2016 – June 2018) from [zhouhaoyi/ETDataset](https://github.com/zhouhaoyi/ETDataset), introduced by Zhou et al., *Informer* (AAAI 2021). The file is not stored in this repository: `R/ETT_forecasting.Rmd` downloads it into `Data/ETTh1.csv` on first run. Run the R Markdown first, then the notebooks.
 
 Temporal split: train / validation / test in chronological order (standard 12 / 4 / 4 months). Models are selected on validation and evaluated once on test with a rolling origin.
+
+![ETTh1 series and split](figures/series_split.png)
+
+## Repository structure
+
+```
+├── R/
+│   └── ETT_forecasting.Rmd     # EDA, baselines, SARIMA, sliding-window regression
+├── notebooks/
+│   ├── ETT_lstm.ipynb          # LSTM (PyTorch)
+│   └── ETT_chronos.ipynb       # Chronos-2 zero-shot + final comparison
+├── results/                    # RMSE / MAE tables (CSV)
+├── figures/                    # figures used in this README
+├── requirements.txt
+└── README.md
+```
 
 ## Methods
 
 | File | Content |
 |---|---|
-| `ETT_forecasting.Rmd` (R) | Exploratory analysis, stationarity tests, baselines (persistence, seasonal naive, moving average), SARIMA(1,1,1)(1,0,1)[24], weekly Fourier terms, sliding-window regression (linear regression, XGBoost; absolute vs relative features) |
-| `ETT_lstm.ipynb` (Python) | LSTM (PyTorch) with early stopping, retrained on train + validation, ensemble of 3 seeds |
-| `ETT_chronos.ipynb` (Python) | Chronos-2 zero-shot forecasts and final comparison |
+| `R/ETT_forecasting.Rmd` (R) | Exploratory analysis, stationarity tests, baselines (persistence, seasonal naive, moving average), SARIMA(1,1,1)(1,0,1)[24], weekly Fourier terms, sliding-window regression (linear regression, XGBoost; absolute vs relative features) |
+| `notebooks/ETT_lstm.ipynb` (Python) | LSTM (PyTorch) with early stopping, retrained on train + validation, ensemble of 3 seeds |
+| `notebooks/ETT_chronos.ipynb` (Python) | Chronos-2 zero-shot forecasts and final comparison |
 | `results/` | RMSE / MAE tables for every model, horizon and set (`comparison.csv` gathers them) |
 
 ## Main results (test RMSE, °C)
@@ -34,7 +52,7 @@ Temporal split: train / validation / test in chronological order (standard 12 / 
 
 ## Reproduce
 
-**R** (≥ 4.3): `install.packages(c("forecast", "tseries", "xgboost", "knitr", "rmarkdown"))`, then knit `ETT_forecasting.Rmd`.
+**R** (≥ 4.3): `install.packages(c("forecast", "tseries", "xgboost", "knitr", "rmarkdown"))`, then knit `R/ETT_forecasting.Rmd` (it runs from the project root, so `Data/` and `results/` stay at the top level).
 
 **Python** (3.12):
 
@@ -42,7 +60,7 @@ Temporal split: train / validation / test in chronological order (standard 12 / 
 python3.12 -m venv .venv_ETT
 source .venv_ETT/bin/activate
 pip install -r requirements.txt
-jupyter notebook
+jupyter notebook notebooks/
 ```
 
 ## Author

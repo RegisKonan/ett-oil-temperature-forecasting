@@ -10,6 +10,8 @@ output:
 ---
 
 ```{r setup, include=FALSE}
+# The Rmd lives in R/: run every chunk from the project root (Data/ and results/ are there)
+knitr::opts_knit$set(root.dir = normalizePath(".."))
 knitr::opts_chunk$set(fig.align = "center", fig.width = 9, fig.height = 4.5,
                       comment = NA, message = FALSE, warning = FALSE)
 ```
