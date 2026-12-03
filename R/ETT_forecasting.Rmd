@@ -1,6 +1,6 @@
 ---
 title: "Forecasting transformer oil temperature (ETTh1)"
-author: "Regis Djaha"
+author: "Regis Konan Marcel Djaha and Ilias Charchaoui"
 date: "`r Sys.Date()`"
 output:
   html_document:

@@ -63,6 +63,9 @@ pip install -r requirements.txt
 jupyter notebook notebooks/
 ```
 
-## Author
+## Authors
 
-Regis Djaha — [GitHub](https://github.com/Regiskonan)
+- **Regis Konan Marcel Djaha** — [rdjaha001@ehu.eus](mailto:rdjaha001@ehu.eus) · [GitHub](https://github.com/Regiskonan)
+- **Ilias Charchaoui** — [cilias001@ehu.eus](mailto:cilias001@ehu.eus)
+
+Master KISA, University of the Basque Country (UPV/EHU).
