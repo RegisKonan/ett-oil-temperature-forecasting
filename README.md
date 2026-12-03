@@ -17,9 +17,9 @@ Temporal split: train / validation / test in chronological order (standard 12 / 
 ## Repository structure
 
 ```
-├── R/
+├── R/                        # see R/README.md
 │   └── ETT_forecasting.Rmd     # EDA, baselines, SARIMA, sliding-window regression
-├── notebooks/
+├── notebooks/                # see notebooks/README.md
 │   ├── ETT_lstm.ipynb          # LSTM (PyTorch)
 │   └── ETT_chronos.ipynb       # Chronos-2 zero-shot + final comparison
 ├── results/                    # RMSE / MAE tables (CSV)
