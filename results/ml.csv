@@ -1,0 +1,49 @@
+"set","h","model","RMSE","MAE"
+"validation",1,"Linear regression",0.986762451980537,0.671587079753917
+"validation",24,"Linear regression",3.82988886205552,2.40694131540443
+"validation",168,"Linear regression",3.72530049733131,2.82181150031956
+"validation",1,"Linear regression (no loads)",0.85988788133121,0.565149561871183
+"validation",24,"Linear regression (no loads)",2.24060343989484,1.69971191316226
+"validation",168,"Linear regression (no loads)",3.16138599220423,2.45523826347959
+"validation",1,"XGBoost",0.891874293914144,0.618895881735769
+"validation",24,"XGBoost",2.58851258992097,2.14827822983927
+"validation",168,"XGBoost",3.93830630274332,3.21866846189164
+"validation",1,"XGBoost (no loads)",0.856676256928823,0.576029182818163
+"validation",24,"XGBoost (no loads)",2.38458907072138,1.93154306279234
+"validation",168,"XGBoost (no loads)",3.42070355029728,2.67205472902309
+"validation",1,"Linear regression - relative",0.872889180961653,0.574830658539174
+"validation",24,"Linear regression - relative",2.23931225542742,1.69945385414886
+"validation",168,"Linear regression - relative",3.37205903721751,2.64124731960751
+"validation",1,"Linear regression - relative (no loads)",0.861212466023398,0.567419602794222
+"validation",24,"Linear regression - relative (no loads)",2.24363548091876,1.70299292470243
+"validation",168,"Linear regression - relative (no loads)",3.23934067915627,2.53782657592366
+"validation",1,"XGBoost - relative",0.853508842990571,0.548578314803818
+"validation",24,"XGBoost - relative",2.32223768126034,1.8613241213913
+"validation",168,"XGBoost - relative",3.27422709175449,2.62245127460674
+"validation",1,"XGBoost - relative (no loads)",0.833744537098038,0.536789851673683
+"validation",24,"XGBoost - relative (no loads)",2.24513727961556,1.73509215427922
+"validation",168,"XGBoost - relative (no loads)",3.08230580805881,2.4321789885626
+"test",1,"Linear regression",0.498455973899514,0.356060911775567
+"test",24,"Linear regression",1.96176014544132,1.49708117418154
+"test",168,"Linear regression",3.22454766548517,2.50455517510107
+"test",1,"Linear regression (no loads)",0.505877316278097,0.362427485756182
+"test",24,"Linear regression (no loads)",1.86285184207212,1.41091261667162
+"test",168,"Linear regression (no loads)",3.22055757572341,2.5707283550972
+"test",1,"XGBoost",0.544634979381992,0.386294082689442
+"test",24,"XGBoost",3.34384789055335,2.82085016644315
+"test",168,"XGBoost",6.05119523676442,5.29632711260204
+"test",1,"XGBoost (no loads)",0.51424595334054,0.358273997957504
+"test",24,"XGBoost (no loads)",2.50860576730115,1.99670071785518
+"test",168,"XGBoost (no loads)",5.31109084859221,4.66278130289886
+"test",1,"Linear regression - relative",0.515955959814046,0.375723199726366
+"test",24,"Linear regression - relative",1.86715108134531,1.40147563107834
+"test",168,"Linear regression - relative",2.89442270074159,2.3320774157119
+"test",1,"Linear regression - relative (no loads)",0.518129587330956,0.373867940704233
+"test",24,"Linear regression - relative (no loads)",1.84576386648532,1.39359127182711
+"test",168,"Linear regression - relative (no loads)",2.87686068249786,2.31234033158512
+"test",1,"XGBoost - relative",0.470221481750851,0.330859953757139
+"test",24,"XGBoost - relative",1.92002499269521,1.45470813015811
+"test",168,"XGBoost - relative",2.99995382145348,2.44195348217168
+"test",1,"XGBoost - relative (no loads)",0.485231405815749,0.338163335051943
+"test",24,"XGBoost - relative (no loads)",1.89259964284975,1.44545919855591
+"test",168,"XGBoost - relative (no loads)",2.89720911434926,2.31748295819648

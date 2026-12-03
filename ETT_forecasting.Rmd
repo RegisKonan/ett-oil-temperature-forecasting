@@ -1,0 +1,731 @@
+---
+title: "Forecasting transformer oil temperature (ETTh1)"
+author: "Regis Djaha"
+date: "`r Sys.Date()`"
+output:
+  html_document:
+    toc: true
+    toc_float: true
+    df_print: paged
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(fig.align = "center", fig.width = 9, fig.height = 4.5,
+                      comment = NA, message = FALSE, warning = FALSE)
+```
+
+**Research question.** Do deep learning and foundation models bring a real gain over classical methods (persistence, SARIMA) for forecasting the oil temperature (OT) of a power transformer, and at which forecast horizon does this gain appear?
+
+This document covers step 1 (exploratory analysis), step 2 (baselines) and step 3 (SARIMA). The next steps are outlined at the end.
+
+```{r packages}
+# install.packages(c("forecast", "tseries", "knitr"))
+library(forecast)
+library(tseries)
+library(knitr)
+```
+
+# 1. Data
+
+**ETTh1** dataset (Zhou et al., 2021, *Informer*): hourly measurements of an electricity transformer, from July 2016 to June 2018.
+
+- `OT`: oil temperature, the target variable.
+- `HUFL`, `HULL`, `MUFL`, `MULL`, `LUFL`, `LULL`: high, middle and low useful/useless loads. They will be used later as covariates.
+
+The file is downloaded automatically on the first run if it is not already in `Data/`.
+
+```{r load}
+url  <- "https://raw.githubusercontent.com/zhouhaoyi/ETDataset/main/ETT-small/ETTh1.csv"
+file <- "Data/ETTh1.csv"
+dir.create("Data", showWarnings = FALSE)
+if (!file.exists(file)) download.file(url, file, mode = "wb")
+
+ett <- read.csv(file)
+# Keep only the useful columns (some copies of the dataset contain extra columns)
+ett <- ett[, intersect(names(ett), c("date", "HUFL", "HULL", "MUFL", "MULL", "LUFL", "LULL", "OT"))]
+ett$date <- as.POSIXct(ett$date, format = "%Y-%m-%d %H:%M:%S", tz = "UTC")
+str(ett)
+summary(ett)
+```
+
+Quality checks: missing values and regularity of the sampling interval (1 h = 3600 s).
+
+```{r checks}
+colSums(is.na(ett))
+table(diff(as.numeric(ett$date)))
+```
+
+## Train / validation / test split
+
+Standard split used in the ETTh1 literature (12 / 4 / 4 months). It respects the temporal order: past and future are never mixed.
+
+- **train**: model estimation;
+- **validation**: hyperparameter and model selection;
+- **test**: final evaluation, used only once at the end.
+
+```{r split}
+n_train <- 12 * 30 * 24
+n_val   <-  4 * 30 * 24
+n_test  <-  4 * 30 * 24
+
+idx_train <- 1:n_train
+idx_val   <- n_train + 1:n_val
+idx_test  <- n_train + n_val + 1:n_test
+
+y <- ett$OT
+ot_train <- ts(y[idx_train], frequency = 24)   # daily seasonality
+
+c(train = length(idx_train), validation = length(idx_val), test = length(idx_test))
+range(ett$date[idx_test])
+```
+
+# 2. Exploratory analysis
+
+## Graphical representation
+
+```{r plot-full}
+plot(ett$date, y, type = "l", xlab = "", ylab = "OT (°C)",
+     main = "Oil temperature - full series")
+abline(v = ett$date[c(n_train, n_train + n_val)], col = 2, lty = 2)
+legend("topright", legend = "train / validation / test boundaries",
+       col = 2, lty = 2, bty = "n", cex = 0.8)
+```
+
+```{r plot-week}
+first_week <- 1:(24 * 7)
+plot(ett$date[first_week], y[first_week], type = "l", xlab = "", ylab = "OT (°C)",
+     main = "Zoom on the first week")
+```
+
+> **To discuss:** trend? visible daily seasonality? weekly? change of level between train and test?
+
+## Decomposition
+
+Classical decomposition (daily period = 24 h), as in Lab 1:
+
+```{r decompose}
+dec_add <- decompose(ot_train, type = "additive")
+plot(dec_add)
+```
+
+The multiplicative model only makes sense if the series is strictly positive:
+
+```{r decompose-mult}
+if (all(ot_train > 0)) plot(decompose(ot_train, type = "multiplicative")) else
+  cat("OT contains values <= 0: the multiplicative model cannot be applied.\n")
+```
+
+**MSTL** decomposition with two seasonal periods (daily 24 h and weekly 168 h), an extension of STL:
+
+```{r mstl}
+ot_msts <- msts(y[idx_train], seasonal.periods = c(24, 168))
+plot(mstl(ot_msts))
+```
+
+> **To discuss:** which decomposition leaves the cleanest residuals? How large is the seasonal component compared to the trend?
+
+## Stationarity
+
+Reminder: **KPSS** H0 = stationary (small p → non-stationary); **ADF** H0 = non-stationary (small p → stationary). Note that `tseries` truncates the reported p-values: "0.01" means ≤ 0.01 and "0.1" means ≥ 0.1.
+
+```{r stationarity}
+kpss.test(ot_train)
+adf.test(ot_train)
+
+d1 <- diff(ot_train)
+kpss.test(d1)
+adf.test(d1)
+```
+
+> **To discuss:** how many differences are needed (value of *d* for the ARIMA model)? Is a seasonal difference (`diff(x, lag = 24)`) also needed?
+
+## ACF / PACF
+
+```{r acf}
+par(mfrow = c(2, 1), mar = c(4, 4, 2, 1))
+acf(ot_train,  lag.max = 24 * 8, main = "ACF - OT (train)")
+pacf(ot_train, lag.max = 24 * 8, main = "PACF - OT (train)")
+```
+
+```{r acf-diff}
+par(mfrow = c(2, 1), mar = c(4, 4, 2, 1))
+acf(d1,  lag.max = 24 * 8, main = "ACF - differenced OT")
+pacf(d1, lag.max = 24 * 8, main = "PACF - differenced OT")
+```
+
+> **To discuss:** peaks at lags 24, 48, … (daily seasonality)? 168 (weekly)? Candidate orders p and q?
+
+# 3. Baselines
+
+Every model must beat these references. For a horizon *h*, the forecast of $y_{i}$ only uses the information available up to the origin $i - h$ (no look-ahead).
+
+- **Persistence**: $\hat y_{i} = y_{i-h}$ (last observed value).
+- **Daily seasonal naive**: value at the same hour on the last observed day.
+- **Weekly seasonal naive**: value at the same hour in the last observed week.
+- **Moving average**: mean of the last 24 observed values.
+
+```{r baselines-fun}
+# Baseline forecasts for the target indices `idx` at horizon `h`
+baseline_preds <- function(y, idx, h, m = 24) {
+  origin <- idx - h
+  data.frame(
+    persistence      = y[origin],
+    seasonal_naive_d = y[idx - 24  * ceiling(h / 24)],
+    seasonal_naive_w = y[idx - 168 * ceiling(h / 168)],
+    moving_avg_24h   = sapply(origin, function(o) mean(y[(o - m + 1):o]))
+  )
+}
+
+metrics <- function(obs, pred) {
+  c(RMSE = sqrt(mean((obs - pred)^2)), MAE = mean(abs(obs - pred)))
+}
+
+horizons <- c(1, 24, 168)   # 1 hour, 1 day, 1 week
+
+eval_set <- function(idx, set_name) {
+  do.call(rbind, lapply(horizons, function(h) {
+    P <- baseline_preds(y, idx, h)
+    do.call(rbind, lapply(names(P), function(mod) {
+      m <- metrics(y[idx], P[[mod]])
+      data.frame(set = set_name, h = h, model = mod,
+                 RMSE = m[["RMSE"]], MAE = m[["MAE"]])
+    }))
+  }))
+}
+```
+
+```{r baselines-eval}
+res_baselines <- rbind(eval_set(idx_val, "validation"),
+                       eval_set(idx_test, "test"))
+kable(res_baselines, digits = 3)
+
+dir.create("results", showWarnings = FALSE)
+write.csv(res_baselines, "results/baselines.csv", row.names = FALSE)
+```
+
+Note: some baselines coincide by construction. At h = 24, persistence and the daily seasonal naive are identical; at h = 168, the first three are. This is expected.
+
+```{r baselines-plot}
+h_plot    <- 24
+test_week <- idx_test[1:(24 * 7)]
+P <- baseline_preds(y, test_week, h_plot)
+
+plot(ett$date[test_week], y[test_week], type = "l", lwd = 2,
+     xlab = "", ylab = "OT (°C)",
+     main = paste0("First week of the test set - forecasts at h = ", h_plot, " h"))
+lines(ett$date[test_week], P$persistence,      col = 2)
+lines(ett$date[test_week], P$seasonal_naive_w, col = 4)
+lines(ett$date[test_week], P$moving_avg_24h,   col = 3)
+legend("topright", bty = "n", cex = 0.8, lwd = c(2, 1, 1, 1), col = c(1, 2, 4, 3),
+       legend = c("observed", "persistence", "weekly naive", "24 h moving average"))
+```
+
+> **To discuss:** which baseline is the best at each horizon? Gap between validation and test (regime change)?
+
+# 4. SARIMA
+
+## 4.1 Choice of the orders
+
+From section 2:
+
+- **d = 1**: the raw series is non-stationary (KPSS rejects, ADF does not reject), the differenced series is stationary (KPSS does not reject, ADF rejects).
+- **Non-seasonal part**: after differencing, the ACF and PACF show almost no significant autocorrelation at short lags → small p and q (1 or 2).
+- **Seasonal part (period 24)**: the ACF and PACF of the differenced series show peaks at lags 24, 48, 72, … that decay slowly → a seasonal component is needed, either seasonal AR + MA terms (P = 1, Q = 1) or a seasonal difference (D = 1).
+
+We compare three hand-picked candidates with the model selected automatically by `auto.arima`.
+
+```{r sarima-candidates}
+candidates <- list(
+  "SARIMA(1,1,1)(1,0,1)[24]" = list(order = c(1, 1, 1), seasonal = c(1, 0, 1)),
+  "SARIMA(2,1,1)(1,0,1)[24]" = list(order = c(2, 1, 1), seasonal = c(1, 0, 1)),
+  "SARIMA(1,1,1)(0,1,1)[24]" = list(order = c(1, 1, 1), seasonal = c(0, 1, 1))
+)
+
+# Fits a SARIMA model; if the default estimation method fails
+# (e.g. non-stationary seasonal AR part), tries the other methods.
+fit_sarima <- function(x, order, seasonal, xreg = NULL) {
+  for (method in c("CSS-ML", "ML", "CSS")) {
+    fit <- tryCatch(
+      Arima(x, order = order, seasonal = list(order = seasonal, period = 24),
+            xreg = xreg, method = method),
+      error = function(e) NULL)
+    if (!is.null(fit)) {
+      fit$fit_method <- method
+      return(fit)
+    }
+  }
+  stop("Could not fit SARIMA(", paste(order, collapse = ","), ")(",
+       paste(seasonal, collapse = ","), ")[24]")
+}
+```
+
+Fitting on 8640 hourly observations takes some time; the result is cached (`cache = TRUE`), so only the first knit is slow.
+
+```{r sarima-fit, cache=TRUE}
+fits <- lapply(candidates, function(cand) fit_sarima(ot_train, cand$order, cand$seasonal))
+
+fit_auto <- auto.arima(ot_train, stepwise = TRUE, approximation = TRUE,
+                       max.p = 3, max.q = 3, max.P = 1, max.Q = 1)
+fits[["auto.arima"]] <- fit_auto
+fit_auto
+```
+
+```{r sarima-table}
+kable(data.frame(
+  model  = names(fits),
+  orders = sapply(fits, function(f) paste(arimaorder(f), collapse = ",")),
+  method = sapply(fits, function(f) if (is.null(f$fit_method)) "auto" else f$fit_method),
+  AICc   = sapply(fits, function(f) if (is.null(f$aicc)) NA else f$aicc),
+  row.names = NULL), digits = 1)
+```
+
+Note: AICc values are only comparable between models with the same differencing (same *d* and *D*), because differencing changes the data on which the likelihood is computed. That is why the final choice is made on the **validation set**.
+
+Is the seasonal part really needed? A non-seasonal ARIMA(1,1,1) has the same differencing as the selected SARIMA (*d* = 1, *D* = 0), so their AICc values **are** comparable:
+
+```{r arima-vs-sarima, cache=TRUE}
+fit_arima <- Arima(ot_train, order = c(1, 1, 1))
+kable(data.frame(
+  model = c("ARIMA(1,1,1), no seasonal part", "SARIMA(1,1,1)(1,0,1)[24]"),
+  AICc  = c(fit_arima$aicc, fits[["SARIMA(1,1,1)(1,0,1)[24]"]]$aicc)), digits = 1)
+```
+
+> **To discuss:** how much does the seasonal part lower the AICc?
+
+## 4.2 Residual diagnostics
+
+The residuals of a good model should be white noise (Ljung-Box test: H0 = no autocorrelation, so a large p-value is what we want).
+
+```{r sarima-residuals, fig.height=5}
+for (name in names(fits)) {
+  cat("\n=====", name, "=====\n")
+  checkresiduals(fits[[name]], test = "LB")
+}
+```
+
+> **To discuss:** do the residuals look like white noise? Is there remaining autocorrelation at the seasonal lags (24, 48, …) or at lag 168 (weekly seasonality, not modelled here)?
+
+## 4.3 Rolling-origin evaluation
+
+For each forecast origin, the model **keeps the parameters estimated on the training set** and is only updated with the data observed up to that origin; then it forecasts the next 168 hours. To keep the computation reasonable:
+
+- one origin every 24 h (at the same hour every day);
+- the model is filtered on the last 60 days before each origin (enough for the Kalman filter to forget its initial state).
+
+The baselines are re-evaluated **on exactly the same target points**, so that the comparison is fair.
+
+```{r rolling-fun}
+H         <- 168        # maximum horizon (1 week)
+L_context <- 60 * 24    # 60 days of context before each origin
+
+rolling_forecasts <- function(fit, origins, H = 168, L = L_context) {
+  t(sapply(origins, function(o) {
+    x <- ts(y[(o - L + 1):o], frequency = 24)
+    as.numeric(forecast(Arima(x, model = fit), h = H)$mean)
+  }))
+}
+
+# Scores of a matrix of forecasts (one row per origin, one column per horizon)
+score_model <- function(F, origins, model_name, set_name) {
+  do.call(rbind, lapply(horizons, function(h) {
+    m <- metrics(y[origins + h], F[, h])
+    data.frame(set = set_name, h = h, model = model_name,
+               RMSE = m[["RMSE"]], MAE = m[["MAE"]])
+  }))
+}
+
+# Baselines evaluated on the same target points (origin + h)
+score_baselines <- function(origins, set_name) {
+  do.call(rbind, lapply(horizons, function(h) {
+    P <- baseline_preds(y, origins + h, h)
+    do.call(rbind, lapply(names(P), function(mod) {
+      m <- metrics(y[origins + h], P[[mod]])
+      data.frame(set = set_name, h = h, model = mod,
+                 RMSE = m[["RMSE"]], MAE = m[["MAE"]])
+    }))
+  }))
+}
+
+origins_val  <- seq(n_train,         n_train + n_val - H,          by = 24)
+origins_test <- seq(n_train + n_val, n_train + n_val + n_test - H, by = 24)
+c(validation_origins = length(origins_val), test_origins = length(origins_test))
+```
+
+### Validation: model selection
+
+```{r sarima-val, cache=TRUE}
+fc_val <- lapply(fits, rolling_forecasts, origins = origins_val)
+```
+
+```{r sarima-val-scores}
+res_val <- rbind(
+  score_baselines(origins_val, "validation"),
+  do.call(rbind, lapply(names(fc_val), function(n)
+    score_model(fc_val[[n]], origins_val, n, "validation")))
+)
+
+# RMSE table: one row per model, one column per horizon
+kable(as.data.frame.matrix(xtabs(RMSE ~ model + h, data = res_val)), digits = 3,
+      caption = "Validation RMSE (°C) by horizon (h, in hours)")
+
+best_name <- names(which.min(sapply(names(fits), function(n)
+  mean(res_val$RMSE[res_val$model == n]))))
+cat("Best SARIMA on validation (mean RMSE over the horizons):", best_name, "\n")
+```
+
+### Test: final evaluation
+
+The selected orders are re-estimated on **train + validation**, then evaluated once on the test set.
+
+```{r sarima-test, cache=TRUE}
+best_orders <- arimaorder(fits[[best_name]])
+seasonal_orders <- if (length(best_orders) >= 6) best_orders[4:6] else c(0, 0, 0)
+
+fit_final <- fit_sarima(ts(y[c(idx_train, idx_val)], frequency = 24),
+                        best_orders[1:3], seasonal_orders)
+fit_final
+
+fc_test <- rolling_forecasts(fit_final, origins_test)
+```
+
+```{r sarima-test-scores}
+res_test <- rbind(
+  score_baselines(origins_test, "test"),
+  score_model(fc_test, origins_test, best_name, "test")
+)
+kable(as.data.frame.matrix(xtabs(RMSE ~ model + h, data = res_test)), digits = 3,
+      caption = "Test RMSE (°C) by horizon (h, in hours)")
+
+write.csv(rbind(res_val, res_test), "results/sarima.csv", row.names = FALSE)
+```
+
+## 4.4 Error as a function of the horizon
+
+```{r rmse-horizon}
+rmse_by_h <- function(F, origins) {
+  sapply(1:H, function(h) sqrt(mean((y[origins + h] - F[, h])^2)))
+}
+persist_F <- matrix(y[origins_test], nrow = length(origins_test), ncol = H)
+snaive_F  <- t(sapply(origins_test, function(o) y[o + (1:H) - 24 * ceiling((1:H) / 24)]))
+
+r_sarima  <- rmse_by_h(fc_test,   origins_test)
+r_persist <- rmse_by_h(persist_F, origins_test)
+r_snaive  <- rmse_by_h(snaive_F,  origins_test)
+
+plot(1:H, r_persist, type = "l", col = 2, ylim = range(0, r_sarima, r_persist, r_snaive),
+     xlab = "Horizon (hours)", ylab = "RMSE (°C)", main = "Test RMSE as a function of the horizon")
+lines(1:H, r_snaive, col = 4)
+lines(1:H, r_sarima, col = 1, lwd = 2)
+abline(v = c(24, 48, 72, 96, 120, 144), col = "grey80", lty = 3)
+legend("bottomright", bty = "n", cex = 0.8, lwd = c(2, 1, 1), col = c(1, 2, 4),
+       legend = c(best_name, "persistence", "daily seasonal naive"))
+```
+
+## 4.5 Example of a forecast with prediction intervals
+
+```{r forecast-example}
+o  <- origins_test[10]
+x  <- ts(y[(o - L_context + 1):o], frequency = 24)
+fc <- forecast(Arima(x, model = fit_final), h = H, level = c(80, 95))
+plot(fc, include = 72, main = paste("Forecast from", format(ett$date[o]), "(test set)"),
+     xlab = "Time (days of context)", ylab = "OT (°C)")
+lines(ts(y[o + 1:H], start = end(x) + c(0, 1), frequency = 24), col = 2)
+legend("topleft", bty = "n", cex = 0.8, lwd = 1, col = c(4, 2),
+       legend = c("SARIMA forecast", "observed"))
+```
+
+> **To discuss:** at which horizons does SARIMA beat persistence? Are the 80 % / 95 % intervals realistic (do the observations fall inside them)?
+
+## 4.6 Adding the weekly seasonality (Fourier terms)
+
+The residuals of the SARIMA still show some structure, and the regression models of section 5 rely heavily on the value at the same hour one week earlier: the **weekly cycle** (168 h) matters, but the SARIMA only models the daily one. A seasonal ARIMA with period 168 would be far too heavy, so the weekly pattern is added as **Fourier terms** in a regression with SARIMA errors (*dynamic harmonic regression*):
+
+$$y_t = \sum_{k=1}^{K} \left[ a_k \sin\left(\frac{2\pi k t}{168}\right) + b_k \cos\left(\frac{2\pi k t}{168}\right) \right] + \eta_t, \qquad \eta_t \sim \text{SARIMA}(1,1,1)(1,0,1)_{24}$$
+
+The daily cycle stays in the SARIMA part; $K$ controls how detailed the weekly shape can be. The terms are computed from the **absolute hour index** $t$, so that the weekly phase is the same in every rolling window.
+
+```{r fourier-fun}
+fourier_week <- function(idx, K) {
+  M <- do.call(cbind, lapply(1:K, function(k)
+    cbind(sin(2 * pi * k * idx / 168), cos(2 * pi * k * idx / 168))))
+  colnames(M) <- paste0(rep(c("S", "C"), K), rep(1:K, each = 2), "_168")
+  M
+}
+
+base_orders   <- arimaorder(fits[[best_name]])
+base_order    <- base_orders[1:3]
+base_seasonal <- if (length(base_orders) >= 6) base_orders[4:6] else c(0, 0, 0)
+```
+
+Choice of $K$ on the training set with the AICc (comparable here, since all the models have the same differencing):
+
+```{r fourier-fit, cache=TRUE}
+K_values <- 1:4
+fits_week <- lapply(K_values, function(K)
+  fit_sarima(ot_train, base_order, base_seasonal, xreg = fourier_week(idx_train, K)))
+names(fits_week) <- paste0("K = ", K_values)
+```
+
+```{r fourier-aicc}
+aicc_week <- c("no weekly terms" = fits[[best_name]]$aicc,
+               sapply(fits_week, function(f) f$aicc))
+kable(data.frame(model = names(aicc_week), AICc = aicc_week, row.names = NULL), digits = 1)
+
+K_best    <- K_values[which.min(sapply(fits_week, function(f) f$aicc))]
+fit_week  <- fits_week[[paste0("K = ", K_best)]]
+week_name <- paste0(best_name, " + weekly Fourier (K = ", K_best, ")")
+cat("Selected:", week_name, "\n")
+```
+
+Residual check, now looking up to one week of lags:
+
+```{r fourier-residuals, fig.height=5}
+checkresiduals(fit_week, lag = 168, test = "LB")
+```
+
+### Rolling-origin evaluation
+
+```{r fourier-rolling-fun}
+rolling_forecasts_week <- function(fit, origins, K, H = 168, L = L_context) {
+  t(sapply(origins, function(o) {
+    past <- (o - L + 1):o
+    x <- ts(y[past], frequency = 24)
+    m <- Arima(x, model = fit, xreg = fourier_week(past, K))
+    as.numeric(forecast(m, xreg = fourier_week(o + 1:H, K), h = H)$mean)
+  }))
+}
+```
+
+```{r fourier-val, cache=TRUE}
+fc_val_week <- rolling_forecasts_week(fit_week, origins_val, K_best)
+```
+
+```{r fourier-test, cache=TRUE}
+idx_trval <- c(idx_train, idx_val)
+fit_week_final <- fit_sarima(ts(y[idx_trval], frequency = 24), base_order, base_seasonal,
+                             xreg = fourier_week(idx_trval, K_best))
+fc_test_week <- rolling_forecasts_week(fit_week_final, origins_test, K_best)
+```
+
+```{r fourier-scores}
+res_val  <- rbind(res_val,  score_model(fc_val_week,  origins_val,  week_name, "validation"))
+res_test <- rbind(res_test, score_model(fc_test_week, origins_test, week_name, "test"))
+
+show <- c("persistence", best_name, week_name)
+kable(as.data.frame.matrix(xtabs(RMSE ~ model + h,
+        data = subset(res_val, model %in% show))), digits = 3,
+      caption = "Validation RMSE (°C) by horizon (h, in hours)")
+kable(as.data.frame.matrix(xtabs(RMSE ~ model + h,
+        data = subset(res_test, model %in% show))), digits = 3,
+      caption = "Test RMSE (°C) by horizon (h, in hours)")
+
+write.csv(rbind(res_val, res_test), "results/sarima.csv", row.names = FALSE)
+```
+
+```{r fourier-horizon}
+r_week <- rmse_by_h(fc_test_week, origins_test)
+plot(1:H, r_persist, type = "l", col = 2, ylim = range(0, r_week, r_sarima, r_persist),
+     xlab = "Horizon (hours)", ylab = "RMSE (°C)",
+     main = "Test RMSE as a function of the horizon")
+lines(1:H, r_sarima, col = 1, lwd = 2)
+lines(1:H, r_week,   col = 3, lwd = 2)
+abline(v = c(24, 48, 72, 96, 120, 144), col = "grey80", lty = 3)
+legend("bottomright", bty = "n", cex = 0.8, lwd = c(2, 2, 1), col = c(3, 1, 2),
+       legend = c("SARIMA + weekly Fourier", "SARIMA", "persistence"))
+```
+
+> **To discuss:** does the weekly component improve the forecasts, and at which horizons (it should matter most for long horizons)? Is there still residual autocorrelation at lag 168?
+
+# 5. Sliding-window regression
+
+## 5.1 From a time series to a supervised problem
+
+As in the course slides (*sliding window* or *lag* method), each forecast origin $t$ becomes one row of a regression table, and the target is the value at $t + h$.
+
+Design choices:
+
+- **Direct strategy**: one model per horizon $h \in \{1, 24, 168\}$.
+- **Target = change with respect to the last observation**, $y_{t+h} - y_t$, and the lags are also expressed relative to $y_t$. The test period is colder than the training period (see section 2): tree-based models cannot extrapolate outside the range of the training targets, so predicting a *change* rather than a *level* makes them more robust to this shift.
+- **Features available at the origin only** (no look-ahead):
+    - OT: last level, lags 1 to 23, 24 h mean, value at the same hour on the last observed day and in the last observed week;
+    - **loads** (`HUFL`, …, `LULL`): value at the origin and 24 h mean. Their future values are unknown at forecast time, so they are only used as lagged covariates (see the "regression caveat" in the slides);
+    - **calendar** of the target time: hour of the day and day of the week (sine/cosine encoding), which are known in advance.
+- **Models**: linear regression and gradient boosting (XGBoost), each **with and without the loads**, to measure what the covariates bring.
+- Same evaluation as the SARIMA: same forecast origins, trained on train (validation) or train + validation (test).
+
+```{r ml-packages}
+# install.packages("xgboost")
+has_xgb <- requireNamespace("xgboost", quietly = TRUE)
+if (!has_xgb) cat("Package 'xgboost' not installed: only the linear models are run.\n")
+```
+
+```{r ml-features}
+load_cols <- c("HUFL", "HULL", "MUFL", "MULL", "LUFL", "LULL")
+
+roll24 <- function(x) as.numeric(stats::filter(x, rep(1 / 24, 24), sides = 1))
+y_mean24    <- roll24(y)
+load_mean24 <- sapply(load_cols, function(v) roll24(ett[[v]]))
+colnames(load_mean24) <- paste0(load_cols, "_mean24")
+
+make_features <- function(origins, h, w = 24, use_loads = TRUE, relative = FALSE) {
+  yo <- y[origins]
+  X <- data.frame(level = yo, mean24 = y_mean24[origins] - yo)
+  if (relative) X$level <- NULL   # no absolute level in the relative version
+  for (k in 1:(w - 1)) X[[paste0("lag", k)]] <- y[origins - k] - yo
+  X$same_hour_day  <- y[origins + h - 24  * ceiling(h / 24)]  - yo
+  X$same_hour_week <- y[origins + h - 168 * ceiling(h / 168)] - yo
+  if (use_loads && !relative) {
+    # absolute load levels
+    loads <- ett[origins, load_cols, drop = FALSE]
+    rownames(loads) <- NULL
+    X <- cbind(X, loads, load_mean24[origins, , drop = FALSE])
+  }
+  if (use_loads && relative) {
+    # load changes only: deviation from the 24 h mean and change over 24 h
+    for (v in load_cols) {
+      X[[paste0(v, "_dev24")]] <- ett[[v]][origins] - load_mean24[origins, paste0(v, "_mean24")]
+      X[[paste0(v, "_d24")]]   <- ett[[v]][origins] - ett[[v]][origins - 24]
+    }
+  }
+  target_time <- ett$date[origins + h]
+  hr <- as.integer(format(target_time, "%H"))
+  dw <- as.integer(format(target_time, "%u"))
+  X$hour_sin <- sin(2 * pi * hr / 24); X$hour_cos <- cos(2 * pi * hr / 24)
+  X$dow_sin  <- sin(2 * pi * dw / 7);  X$dow_cos  <- cos(2 * pi * dw / 7)
+  X
+}
+
+# Fits a model on the training origins and forecasts at the evaluation origins
+xgb_params_default <- list(objective = "reg:squarederror", eta = 0.05, max_depth = 6,
+                           subsample = 0.8, colsample_bytree = 0.8)
+# More regularised trees for the relative version (shallower, larger leaves, L2 penalty)
+xgb_params_regularised <- list(objective = "reg:squarederror", eta = 0.05, max_depth = 3,
+                               min_child_weight = 20, lambda = 5,
+                               subsample = 0.8, colsample_bytree = 0.8)
+
+fit_predict <- function(model, train_origins, eval_origins, h, use_loads = TRUE,
+                        relative = FALSE) {
+  Xtr <- make_features(train_origins, h, use_loads = use_loads, relative = relative)
+  ytr <- y[train_origins + h] - y[train_origins]
+  keep <- sapply(Xtr, function(col) sd(col) > 1e-8)   # drop constant columns
+  Xtr <- Xtr[, keep, drop = FALSE]
+  Xev <- make_features(eval_origins, h, use_loads = use_loads,
+                       relative = relative)[, keep, drop = FALSE]
+
+  if (model == "lm") {
+    fit   <- lm(ytr ~ ., data = cbind(ytr = ytr, Xtr))
+    delta <- predict(fit, newdata = Xev)
+  } else {
+    dtrain <- xgboost::xgb.DMatrix(as.matrix(Xtr), label = ytr)
+    params <- if (relative) xgb_params_regularised else xgb_params_default
+    fit <- xgboost::xgb.train(params = params, data = dtrain, nrounds = 400, verbose = 0)
+    delta <- predict(fit, xgboost::xgb.DMatrix(as.matrix(Xev)))
+  }
+  list(pred = y[eval_origins] + delta, fit = fit)
+}
+
+first_origin <- 169   # enough history for all the lags (1 week)
+```
+
+## 5.2 Absolute vs relative features
+
+A first version (*absolute features*) also gave the models the current oil temperature level and the absolute load levels. These variables mostly tell the model **which period of the year it is in**: the training set contains the very hot summer of 2016 followed by a strong cooling, while the test set is a colder winter with different load levels. A model can then learn rules that are specific to the training year (e.g. "at this level of temperature and load, the oil cools down") and that do not transfer to the test period.
+
+The second version (*relative features*) only uses information that does not depend on the regime:
+
+- no absolute temperature level (all OT features are differences with respect to the last observation);
+- loads described by their **changes** only: deviation from their 24 h mean and change over the last 24 h;
+- more regularised XGBoost (depth 3, at least 20 observations per leaf, L2 penalty).
+
+Both versions are kept, so that the effect of this distribution shift can be measured directly.
+
+## 5.3 Evaluation
+
+```{r ml-run, cache=TRUE}
+ml_models <- list(
+  # absolute features (first version)
+  "Linear regression"                       = list(model = "lm",  use_loads = TRUE,  relative = FALSE),
+  "Linear regression (no loads)"            = list(model = "lm",  use_loads = FALSE, relative = FALSE),
+  "XGBoost"                                 = list(model = "xgb", use_loads = TRUE,  relative = FALSE),
+  "XGBoost (no loads)"                      = list(model = "xgb", use_loads = FALSE, relative = FALSE),
+  # relative features (section 5.3)
+  "Linear regression - relative"            = list(model = "lm",  use_loads = TRUE,  relative = TRUE),
+  "Linear regression - relative (no loads)" = list(model = "lm",  use_loads = FALSE, relative = TRUE),
+  "XGBoost - relative"                      = list(model = "xgb", use_loads = TRUE,  relative = TRUE),
+  "XGBoost - relative (no loads)"           = list(model = "xgb", use_loads = FALSE, relative = TRUE)
+)
+if (!has_xgb) ml_models <- ml_models[sapply(ml_models, function(m) m$model == "lm")]
+
+run_ml <- function(eval_origins, train_end, set_name) {
+  do.call(rbind, lapply(names(ml_models), function(name) {
+    spec <- ml_models[[name]]
+    do.call(rbind, lapply(horizons, function(h) {
+      out <- fit_predict(spec$model, first_origin:(train_end - h), eval_origins, h,
+                         spec$use_loads, spec$relative)
+      m <- metrics(y[eval_origins + h], out$pred)
+      data.frame(set = set_name, h = h, model = name,
+                 RMSE = m[["RMSE"]], MAE = m[["MAE"]])
+    }))
+  }))
+}
+
+res_ml_val  <- run_ml(origins_val,  n_train,         "validation")
+res_ml_test <- run_ml(origins_test, n_train + n_val, "test")
+```
+
+Comparison with the baselines and the best SARIMA, on exactly the same target points:
+
+```{r ml-compare}
+other_sarimas <- setdiff(names(fits), best_name)
+all_val  <- rbind(subset(res_val, !(model %in% other_sarimas)), res_ml_val)
+all_test <- rbind(res_test, res_ml_test)
+
+kable(as.data.frame.matrix(xtabs(RMSE ~ model + h, data = all_val)), digits = 3,
+      caption = "Validation RMSE (°C) by horizon (h, in hours)")
+kable(as.data.frame.matrix(xtabs(RMSE ~ model + h, data = all_test)), digits = 3,
+      caption = "Test RMSE (°C) by horizon (h, in hours)")
+
+write.csv(rbind(res_ml_val, res_ml_test), "results/ml.csv", row.names = FALSE)
+write.csv(rbind(all_val, all_test), "results/comparison.csv", row.names = FALSE)
+```
+
+## 5.4 Which features matter?
+
+Feature importance (gain) of the XGBoost models with loads, at h = 24 h, trained on train + validation, for both versions:
+
+```{r ml-importance, eval=has_xgb, fig.height=5, fig.width=10}
+plot_importance <- function(relative, title) {
+  out <- fit_predict("xgb", first_origin:(n_train + n_val - 24), origins_test, 24,
+                     use_loads = TRUE, relative = relative)
+  top <- head(xgboost::xgb.importance(model = out$fit), 15)
+  barplot(rev(top$Gain), names.arg = rev(top$Feature), horiz = TRUE, las = 1,
+          xlab = "Gain", main = title, cex.names = 0.75)
+}
+par(mfrow = c(1, 2), mar = c(4, 9, 2, 1))
+plot_importance(FALSE, "Absolute features (h = 24 h)")
+plot_importance(TRUE,  "Relative features (h = 24 h)")
+```
+
+> **To discuss:** does the regression beat the SARIMA, and at which horizons? Do the loads improve the forecasts (compare each model with and without loads)? How much do the relative features change the results compared with the absolute ones? Which features drive the predictions in each version? Is the linear model competitive with XGBoost?
+
+# 6. Next steps
+
+Each new model is evaluated **exactly** like the previous ones: same rolling origins, same horizons, same metrics, results appended in `results/`.
+
+## 6.1 LSTM
+
+Same window as input; normalisation computed **on the training set only**.
+
+## 6.2 Foundation model (zero-shot)
+
+Chronos or TimesFM, without training, on the same forecast origins.
+
+## 6.3 Extension: uncertainty and physics
+
+Prediction intervals (Bayesian or conformal prediction) and a hybrid model: IEC/IEEE thermal model + learned residual.
+
+# References
+
+- Zhou, H. et al. (2021). *Informer: Beyond Efficient Transformer for Long Sequence Time-Series Forecasting.* AAAI.
+- Hyndman, R. J. & Athanasopoulos, G. (2018). *Forecasting: Principles and Practice* (2nd ed.). OTexts.
+- Course material of *Introduction to Time Series Data Analysis* (J. Aizpurua, U. Mori), KISA Master, UPV/EHU.

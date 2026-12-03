@@ -1,0 +1,13 @@
+set,h,model,RMSE,MAE
+validation,1,Chronos-2 (zero-shot),0.838988703877033,0.526258535552443
+validation,24,Chronos-2 (zero-shot),2.225622916504032,1.710814919388085
+validation,168,Chronos-2 (zero-shot),3.1842942944890207,2.5368234149196693
+test,1,Chronos-2 (zero-shot),0.5357588677205702,0.3719550287514402
+test,24,Chronos-2 (zero-shot),1.7659516995348221,1.3173985384535372
+test,168,Chronos-2 (zero-shot),2.3875038407287756,1.8486660235283667
+validation,1,"Chronos-2 (zero-shot, with loads)",0.8698367036346134,0.544438688378585
+validation,24,"Chronos-2 (zero-shot, with loads)",2.2492880988394894,1.6839908926110518
+validation,168,"Chronos-2 (zero-shot, with loads)",3.0150450580921957,2.3246391530622517
+test,1,"Chronos-2 (zero-shot, with loads)",0.5106928787764784,0.3687072699530083
+test,24,"Chronos-2 (zero-shot, with loads)",1.7559286131295757,1.2814554945941556
+test,168,"Chronos-2 (zero-shot, with loads)",2.580914624576522,2.03496094100308
