@@ -1,5 +1,8 @@
 # Forecasting transformer oil temperature (ETTh1)
 
+**Authors:** Regis Konan Marcel Djaha ([rdjaha001@ehu.eus](mailto:rdjaha001@ehu.eus), [GitHub](https://github.com/Regiskonan)) and Ilias Charchaoui ([cilias001@ehu.eus](mailto:cilias001@ehu.eus))  
+Master KISA, University of the Basque Country (UPV/EHU)
+
 **Do deep learning and foundation models beat classical methods for forecasting the oil temperature (OT) of a power transformer, and at which horizon does the gain appear?**
 
 This project compares classical statistical models, machine learning, an LSTM and a pretrained foundation model (Chronos-2) on the ETTh1 dataset at horizons of 1 h, 24 h and 168 h (one week). It was carried out for the course *Introduction to Time Series Data Analysis* (Master KISA, UPV/EHU).
@@ -62,10 +65,3 @@ source .venv_ETT/bin/activate
 pip install -r requirements.txt
 jupyter notebook notebooks/
 ```
-
-## Authors
-
-- **Regis Konan Marcel Djaha** — [rdjaha001@ehu.eus](mailto:rdjaha001@ehu.eus) · [GitHub](https://github.com/Regiskonan)
-- **Ilias Charchaoui** — [cilias001@ehu.eus](mailto:cilias001@ehu.eus)
-
-Master KISA, University of the Basque Country (UPV/EHU).
