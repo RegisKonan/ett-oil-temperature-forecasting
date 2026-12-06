@@ -11,8 +11,8 @@ ETT_forecasting_cache/
 ETT_forecasting_files/
 ETT_forecasting.html
 
-# Data (downloaded automatically by ETT_forecasting.Rmd)
-Data/
+# Data: only the original ETTh1.csv is versioned
+Data/ETTh1_kaggle.csv
 
 # Course deliverables kept out of the public repo
 Paper/

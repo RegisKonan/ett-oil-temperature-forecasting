@@ -11,7 +11,7 @@ This project compares classical statistical models, machine learning, an LSTM an
 
 ## Data
 
-ETTh1 (Electricity Transformer Temperature, hourly; July 2016 – June 2018) from [zhouhaoyi/ETDataset](https://github.com/zhouhaoyi/ETDataset), introduced by Zhou et al., *Informer* (AAAI 2021). The file is not stored in this repository: `R/ETT_forecasting.Rmd` downloads it into `Data/ETTh1.csv` on first run. Run the R Markdown first, then the notebooks.
+ETTh1 (Electricity Transformer Temperature, hourly; July 2016 – June 2018) from [zhouhaoyi/ETDataset](https://github.com/zhouhaoyi/ETDataset), introduced by Zhou et al., *Informer* (AAAI 2021). A copy of the original file is included in [`Data/ETTh1.csv`](Data/ETTh1.csv) (unmodified, redistributed under the dataset's [CC BY-ND 4.0](https://creativecommons.org/licenses/by-nd/4.0/) licence; see [`Data/README.md`](Data/README.md)). If it is missing, `R/ETT_forecasting.Rmd` downloads it again. Run the R Markdown first, then the notebooks.
 
 Temporal split: train / validation / test in chronological order (standard 12 / 4 / 4 months). Models are selected on validation and evaluated once on test with a rolling origin.
 
@@ -25,6 +25,7 @@ Temporal split: train / validation / test in chronological order (standard 12 / 
 ├── notebooks/                # see notebooks/README.md
 │   ├── ETT_lstm.ipynb          # LSTM (PyTorch)
 │   └── ETT_chronos.ipynb       # Chronos-2 zero-shot + final comparison
+├── Data/                       # ETTh1.csv (original dataset)
 ├── results/                    # RMSE / MAE tables (CSV)
 ├── figures/                    # figures used in this README
 ├── requirements.txt
