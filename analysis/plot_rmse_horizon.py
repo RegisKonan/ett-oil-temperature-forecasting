@@ -28,9 +28,16 @@ r_pers = curve(np.repeat(y[o][:, None], H, 1))
 r_sar = curve(sar.drop(columns="origin").to_numpy())
 r_lstm = curve(lstm["test"])
 r_seeds = np.stack([curve(F) for F in lstm["test_seeds"]])
-chr_u = pd.read_csv(ROOT / "results" / "chronos_rmse_by_h.csv")["Chronos-2"].to_numpy()
-chr_l = pd.read_csv(ROOT / "results" / "chronos.csv").query(
-    "set == 'test' and model == 'Chronos-2 (zero-shot, with loads)'")
+chronos_path = ROOT / "results" / "forecasts" / "chronos.npz"   # written by ETT_chronos.ipynb
+if chronos_path.exists():
+    ch = np.load(chronos_path)
+    assert (ch["origins_test"] == o).all()
+    chr_u = curve(ch["univariate_test_q50"])
+    chr_l = curve(ch["loads_test_q50"])
+else:   # older runs: only the univariate curve and three points for the version with loads
+    chr_u = pd.read_csv(ROOT / "results" / "chronos_rmse_by_h.csv")["Chronos-2"].to_numpy()
+    chr_l = pd.read_csv(ROOT / "results" / "chronos.csv").query(
+        "set == 'test' and model == 'Chronos-2 (zero-shot, with loads)'")
 
 plt.rcParams.update({"font.size": 9, "axes.labelsize": 9, "xtick.labelsize": 7, "ytick.labelsize": 7,
                      "legend.fontsize": 7, "legend.frameon": False, "axes.spines.top": False,
@@ -41,8 +48,11 @@ ax.plot(hs, r_pers, color=C["pers"], lw=1.0, label="Persistence")
 ax.fill_between(hs, r_seeds.min(0), r_seeds.max(0), color=C["lstm"], alpha=0.18, lw=0, label="LSTM seed range")
 ax.plot(hs, r_lstm, color=C["lstm"], lw=1.2, label="LSTM (3-seed ensemble)")
 ax.plot(hs, chr_u, color=C["chr"], lw=1.0, ls="--", label="Chronos-2 (univariate, not selected)")
-ax.plot(chr_l["h"], chr_l["RMSE"], ls="none", marker="D", ms=4, mfc="white", mec=C["chr"], mew=1.2,
-        label="Chronos-2 (with loads, selected)")
+if isinstance(chr_l, np.ndarray):
+    ax.plot(hs, chr_l, color=C["chr"], lw=1.2, label="Chronos-2 (with loads, selected)")
+else:
+    ax.plot(chr_l["h"], chr_l["RMSE"], ls="none", marker="D", ms=4, mfc="white", mec=C["chr"], mew=1.2,
+            label="Chronos-2 (with loads, selected)")
 ax.plot(hs, r_sar, color=C["sar"], lw=1.6, label="SARIMA")
 for x in range(24, H, 24):
     ax.axvline(x, color="0.9", lw=0.6, zorder=0)
@@ -53,4 +63,5 @@ ax.set_xlabel("Forecast horizon (hours)")
 ax.set_ylabel("Test RMSE (°C)")
 ax.legend(loc="lower right", handlelength=1.6, borderaxespad=0.2, labelspacing=0.25)
 fig.savefig(ROOT / "figures" / "rmse_by_horizon.png")
-print("saved figures/rmse_by_horizon.png")
+fig.savefig(ROOT / "figures" / "rmse_by_horizon.pdf")   # vector version for the paper
+print("saved figures/rmse_by_horizon.png and .pdf")

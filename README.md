@@ -62,8 +62,9 @@ Temporal split: train / validation / test in chronological order (standard 12 / 
 
 - **1 h:** persistence and SARIMA are equivalent at the 23:00 origins; scored at every hour, SARIMA is 5–6 % better than persistence (`results/h1_all_hours.csv`).
 - **24 h:** SARIMA, LSTM and Chronos-2 lie within 0.04 °C; no difference is significant (`results/paired_tests.csv`).
-- **168 h:** SARIMA and the LSTM tie (2.573) and beat persistence by 16 % (significant). The univariate Chronos-2 is lower (2.388) but was worse than SARIMA on validation, so it is not the selected variant.
-- **Robustness:** re-running the LSTM with the same seeds on another computer changes the one-week RMSE by up to 0.08 °C (the earlier run gave 0.511 / 1.776 / 2.651).
+- **168 h:** SARIMA, the LSTM (both 2.573) and the selected Chronos-2 (2.581) tie, and beat persistence by 16 % (significant). The univariate Chronos-2 is lower (2.388), but the difference with SARIMA is not significant (−0.19 °C, 95 % CI [−0.42, 0.00]) and this variant was worse than SARIMA on validation, so it is not the selected one.
+- **Chronos-2 at 1 h:** significantly worse than SARIMA (+0.04 °C, CI [0.01, 0.09]).
+- **Robustness:** re-running the LSTM with the same seeds on another computer changes the one-week RMSE by up to 0.08 °C (the earlier run gave 0.511 / 1.776 / 2.651). Re-running Chronos-2 reproduces its scores exactly.
 - **Caveat:** ETT is not among the real datasets listed for Chronos-2 pretraining, but the Chronos-2 authors report partial overlap with the training portions of some GIFT-Eval datasets, and GIFT-Eval includes ETT. Exposure cannot be ruled out, so the Chronos-2 scores may be optimistic.
 
 ## Reproduce

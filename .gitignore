@@ -23,3 +23,11 @@ ETT_forecasting_presentation.pptx
 # Misc
 _to_delete/
 .DS_Store
+
+# Editors, OS and logs
+.vscode/
+.idea/
+*.Rproj
+Thumbs.db
+*.log
+*.tmp
