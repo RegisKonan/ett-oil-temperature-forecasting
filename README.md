@@ -31,7 +31,6 @@ Temporal split: train / validation / test in chronological order (standard 12 / 
 ├── Data/                       # ETTh1.csv (original dataset)
 ├── results/                    # RMSE / MAE tables (CSV) and per-origin forecasts (forecasts/)
 ├── figures/                    # figures used in this README
-├── AUDIT_REPORT.md             # issues found in the first version and their corrections
 ├── requirements.txt
 └── README.md
 ```

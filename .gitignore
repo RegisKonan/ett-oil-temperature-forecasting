@@ -31,3 +31,6 @@ _to_delete/
 Thumbs.db
 *.log
 *.tmp
+
+# Internal notes (kept locally, not published)
+AUDIT_REPORT.md
