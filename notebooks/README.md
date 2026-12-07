@@ -2,7 +2,7 @@
 
 Two Python notebooks that add neural models to the comparison started in [`../R/ETT_forecasting.Rmd`](../R/ETT_forecasting.Rmd). They use **the same split, forecast origins, horizons (1, 24, 168 h) and metrics**, so every result is directly comparable.
 
-**Run order:** R Markdown first (it downloads the data and creates `results/comparison.csv`), then `ETT_lstm.ipynb`, then `ETT_chronos.ipynb`.
+**Run order:** R Markdown first (it downloads the data and creates `results/comparison.csv`), then `ETT_lstm.ipynb`, then `ETT_chronos.ipynb`, then `python analysis/final_evaluation.py`.
 
 ## `ETT_lstm.ipynb` — LSTM
 
@@ -14,7 +14,7 @@ Two Python notebooks that add neural models to the comparison started in [`../R/
 | 4. Training and evaluation | Adam, early stopping on validation; then retrained on train + validation for the test. Three seeds, averaged into an ensemble |
 | 5. Comparison | Adds the LSTM to `results/comparison.csv` and plots RMSE vs horizon |
 
-Outputs: `results/lstm.csv`, `results/lstm_rmse_by_h.csv`. Runs on CPU.
+Outputs: `results/lstm.csv`, `results/lstm_rmse_by_h.csv`, `results/forecasts/lstm.npz` (per-origin forecasts of the ensemble and of each seed, and 1-h forecasts at every hour). Runs on CPU (about 1 h on 2 cores).
 
 ## `ETT_chronos.ipynb` — Chronos-2 (zero-shot)
 
@@ -26,9 +26,11 @@ Outputs: `results/lstm.csv`, `results/lstm_rmse_by_h.csv`. Runs on CPU.
 | 4. Prediction intervals | 80 % intervals (quantiles 0.1 and 0.9) |
 | 5. Comparison | Final table and RMSE-vs-horizon plot for all models |
 
-Outputs: `results/chronos.csv`, `results/chronos_rmse_by_h.csv`, updated `results/comparison.csv`. The model weights are downloaded from Hugging Face on first run.
+Outputs: `results/chronos.csv`, `results/chronos_rmse_by_h.csv`, `results/forecasts/chronos.npz` (per-origin quantile forecasts), updated `results/comparison.csv`. The model weights are downloaded from Hugging Face on first run.
 
-> **Caveat:** ETTh1 is a public benchmark, so Chronos-2 may have seen it during pretraining. Its test score may therefore be optimistic.
+> **Caveat:** ETT is not among the real datasets listed for Chronos-2 pretraining, but its authors report partial overlap with the training portions of some GIFT-Eval datasets, and GIFT-Eval includes ETT. Exposure to ETTh1 can therefore not be ruled out, and the test score may be optimistic.
+>
+> **Selection:** two Chronos-2 variants are run (univariate, and with the six past loads). The variant with the lowest mean validation RMSE (with loads) is the one reported as selected; the univariate variant is shown for discussion only.
 
 ## Setup
 

@@ -202,8 +202,12 @@ res_baselines <- rbind(eval_set(idx_val, "validation"),
 kable(res_baselines, digits = 3)
 
 dir.create("results", showWarnings = FALSE)
-write.csv(res_baselines, "results/baselines.csv", row.names = FALSE)
+# Evaluated at EVERY hour of the validation / test sets (not only at the daily
+# forecast origins used for the model comparison of sections 4-5, which are in comparison.csv)
+write.csv(res_baselines, "results/baselines_all_hours.csv", row.names = FALSE)
 ```
+
+Note: this table scores the baselines at **every hour** of the validation and test sets. The comparison with the other models (sections 4–5, `results/comparison.csv`) uses one forecast origin per day (23:00), so its values differ, especially at h = 1.
 
 Note: some baselines coincide by construction. At h = 24, persistence and the daily seasonal naive are identical; at h = 168, the first three are. This is expected.
 
@@ -399,6 +403,27 @@ kable(as.data.frame.matrix(xtabs(RMSE ~ model + h, data = res_test)), digits = 3
       caption = "Test RMSE (°C) by horizon (h, in hours)")
 
 write.csv(rbind(res_val, res_test), "results/sarima.csv", row.names = FALSE)
+```
+
+Per-origin forecasts of the selected SARIMA are saved for the paired statistical comparison (`analysis/final_evaluation.py`). The 1-h forecasts are also computed at **every hour** (one-step predictions with the parameters kept fixed), to check that the 1-h results do not depend on the hour of the daily origins.
+
+```{r sarima-save-forecasts}
+dir.create("results/forecasts", showWarnings = FALSE)
+write.csv(data.frame(origin = origins_val, fc_val[[best_name]]),
+          "results/forecasts/sarima_val.csv", row.names = FALSE)
+write.csv(data.frame(origin = origins_test, fc_test),
+          "results/forecasts/sarima_test.csv", row.names = FALSE)
+
+# One-step-ahead forecasts at every target hour of `idx`, filtering from 60 days before
+one_step_all <- function(fit, idx) {
+  start <- min(idx) - L_context
+  m <- Arima(ts(y[start:max(idx)], frequency = 24), model = fit)
+  data.frame(target = idx, forecast = as.numeric(fitted(m))[idx - start + 1])
+}
+write.csv(one_step_all(fits[[best_name]], idx_val),
+          "results/forecasts/sarima_h1_all_hours_val.csv", row.names = FALSE)
+write.csv(one_step_all(fit_final, idx_test),
+          "results/forecasts/sarima_h1_all_hours_test.csv", row.names = FALSE)
 ```
 
 ## 4.4 Error as a function of the horizon
@@ -620,6 +645,8 @@ fit_predict <- function(model, train_origins, eval_origins, h, use_loads = TRUE,
   } else {
     dtrain <- xgboost::xgb.DMatrix(as.matrix(Xtr), label = ytr)
     params <- if (relative) xgb_params_regularised else xgb_params_default
+    # subsample / colsample_bytree are random: fix the seed so that results are reproducible
+    set.seed(2024 + h)
     fit <- xgboost::xgb.train(params = params, data = dtrain, nrounds = 400, verbose = 0)
     delta <- predict(fit, xgboost::xgb.DMatrix(as.matrix(Xev)))
   }

@@ -25,9 +25,13 @@ Temporal split: train / validation / test in chronological order (standard 12 / 
 ├── notebooks/                # see notebooks/README.md
 │   ├── ETT_lstm.ipynb          # LSTM (PyTorch)
 │   └── ETT_chronos.ipynb       # Chronos-2 zero-shot + final comparison
+├── analysis/
+│   ├── final_evaluation.py     # selection on validation, paired bootstrap tests, all-hours 1-h check
+│   └── plot_rmse_horizon.py    # figure of test RMSE vs horizon
 ├── Data/                       # ETTh1.csv (original dataset)
-├── results/                    # RMSE / MAE tables (CSV)
+├── results/                    # RMSE / MAE tables (CSV) and per-origin forecasts (results/forecasts/)
 ├── figures/                    # figures used in this README
+├── AUDIT_REPORT.md             # technical audit: issues found and corrections
 ├── requirements.txt
 └── README.md
 ```
@@ -38,25 +42,35 @@ Temporal split: train / validation / test in chronological order (standard 12 / 
 |---|---|
 | `R/ETT_forecasting.Rmd` (R) | Exploratory analysis, stationarity tests, baselines (persistence, seasonal naive, moving average), SARIMA(1,1,1)(1,0,1)[24], weekly Fourier terms, sliding-window regression (linear regression, XGBoost; absolute vs relative features) |
 | `notebooks/ETT_lstm.ipynb` (Python) | LSTM (PyTorch) with early stopping, retrained on train + validation, ensemble of 3 seeds |
-| `notebooks/ETT_chronos.ipynb` (Python) | Chronos-2 zero-shot forecasts and final comparison |
-| `results/` | RMSE / MAE tables for every model, horizon and set (`comparison.csv` gathers them) |
+| `notebooks/ETT_chronos.ipynb` (Python) | Chronos-2 zero-shot forecasts (univariate and with past loads) and final comparison |
+| `analysis/final_evaluation.py` | Final table with the variant of each model family selected on validation, paired block-bootstrap tests, 1-h errors at every hour |
+| `results/` | RMSE / MAE tables for every model, horizon and set (`comparison.csv` gathers them; `final_table.csv` marks the selected variants) |
 
-## Main results (test RMSE, °C)
+**Model selection.** Within each model family, the variant with the lowest mean validation RMSE over h = 1, 24 and 168 is selected (the rule the R Markdown already used for SARIMA). The test set is never used for selection.
 
-| Model | 1 h | 24 h | 168 h |
+## Main results (test RMSE, °C, 114 daily origins)
+
+| Model (variant selected on validation) | 1 h | 24 h | 168 h |
 |---|---|---|---|
 | Persistence | 0.470 | 1.863 | 3.066 |
-| SARIMA(1,1,1)(1,0,1)[24] | **0.468** | 1.798 | 2.582 |
-| LSTM (3-seed ensemble) | 0.511 | 1.776 | 2.651 |
-| Chronos-2 (zero-shot) | 0.536 | **1.766** | **2.388** |
+| SARIMA(1,1,1)(1,0,1)[24] | **0.468** | 1.796 | **2.573** |
+| Linear regression (no loads) | 0.506 | 1.863 | 3.221 |
+| XGBoost (relative features, no loads) | 0.487 | 1.868 | 2.907 |
+| LSTM (3-seed ensemble) | 0.488 | 1.765 | **2.573** |
+| Chronos-2 (zero-shot, with loads) | 0.511 | **1.756** | 2.581 |
+| *Chronos-2 (zero-shot, univariate), not selected* | *0.536* | *1.766* | *2.388* |
 
-- At 1 h, nothing beats persistence: the series is very smooth hour to hour.
-- From 24 h on, SARIMA, the LSTM and Chronos-2 all improve on persistence; Chronos-2 is best at one week.
-- Caveat: ETTh1 is public and widely used, so Chronos-2 may have seen it during pretraining (possible leakage).
+- **1 h:** persistence and SARIMA are equivalent at the 23:00 origins; scored at every hour, SARIMA is 5–6 % better than persistence (`results/h1_all_hours.csv`).
+- **24 h:** SARIMA, LSTM and Chronos-2 lie within 0.04 °C; no difference is significant (`results/paired_tests.csv`).
+- **168 h:** SARIMA and the LSTM tie (2.573) and beat persistence by 16 % (significant). The univariate Chronos-2 is lower (2.388) but was worse than SARIMA on validation, so it is not the selected variant.
+- **Robustness:** re-running the LSTM with the same seeds on another computer changes the one-week RMSE by up to 0.08 °C (the earlier run gave 0.511 / 1.776 / 2.651).
+- **Caveat:** ETT is not among the real datasets listed for Chronos-2 pretraining, but the Chronos-2 authors report partial overlap with the training portions of some GIFT-Eval datasets, and GIFT-Eval includes ETT. Exposure cannot be ruled out, so the Chronos-2 scores may be optimistic.
 
 ## Reproduce
 
-**R** (≥ 4.3): `install.packages(c("forecast", "tseries", "xgboost", "knitr", "rmarkdown"))`, then knit `R/ETT_forecasting.Rmd` (it runs from the project root, so `Data/` and `results/` stay at the top level).
+Run order: `R/ETT_forecasting.Rmd` → `notebooks/ETT_lstm.ipynb` → `notebooks/ETT_chronos.ipynb` → `python analysis/final_evaluation.py` → `python analysis/plot_rmse_horizon.py`.
+
+**R** (≥ 4.3; tested with R 4.4.3, forecast 9.0.2, tseries 0.10-63, xgboost 3.4.2.1): `install.packages(c("forecast", "tseries", "xgboost", "knitr", "rmarkdown"))`, then knit `R/ETT_forecasting.Rmd` (about 5 minutes; it runs from the project root, so `Data/` and `results/` stay at the top level).
 
 **Python** (3.12):
 
@@ -66,3 +80,5 @@ source .venv_ETT/bin/activate
 pip install -r requirements.txt
 jupyter notebook notebooks/
 ```
+
+The Chronos-2 notebook downloads the model weights from Hugging Face on its first run. The LSTM is trained on CPU; its results vary slightly between computers even with fixed seeds (see `AUDIT_REPORT.md`).
