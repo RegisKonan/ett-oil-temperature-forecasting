@@ -1,6 +1,6 @@
 # Forecasting transformer oil temperature (ETTh1)
 
-**Authors:** Regis Konan Marcel Djaha ([rdjaha001@ehu.eus](mailto:rdjaha001@ikasle.ehu.eus), [GitHub](https://github.com/Regiskonan)) and Ilias Charchaoui ([cilias001@ehu.eus](mailto:cilias001@ikasle.ehu.eus))  
+**Authors:** Ilias Charchaoui ([cilias001@ikasle.ehu.eus](mailto:cilias001@ikasle.ehu.eus)) and Regis Konan Marcel Djaha ([rdjaha001@ikasle.ehu.eus](mailto:rdjaha001@ikasle.ehu.eus), [GitHub](https://github.com/Regiskonan))  
 Master KISA, University of the Basque Country (UPV/EHU)
 
 **Do deep learning and foundation models beat classical methods for forecasting the oil temperature (OT) of a power transformer, and at which horizon does the gain appear?**
